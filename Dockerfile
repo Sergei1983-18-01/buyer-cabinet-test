@@ -2,7 +2,7 @@ FROM php:8.3-apache-bookworm AS php-base
 WORKDIR /var/www/html
 RUN a2enmod rewrite \
     && echo 'upload_max_filesize=10M\npost_max_size=12M\nexpose_php=Off\ndisplay_errors=Off' > /usr/local/etc/php/conf.d/demo.ini \
-    && echo 'Listen 8080' > /etc/apache2/ports.conf \
+    && echo 'Listen ${PORT}' > /etc/apache2/ports.conf \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY deploy/railway/site.conf /etc/apache2/sites-available/000-default.conf
 
@@ -41,7 +41,7 @@ FROM php-base
 COPY --from=backend /var/www/html/ ./
 COPY --from=frontend /app/public/build/ public/build/
 RUN chmod -R a+rX /var/www/html && chown -R www-data:www-data bootstrap/cache storage
-ENV APP_ENV=production APP_DEBUG=false APP_LOCALE=ru APP_FALLBACK_LOCALE=en \
+ENV PORT=8080 APP_ENV=production APP_DEBUG=false APP_LOCALE=ru APP_FALLBACK_LOCALE=en \
     DB_CONNECTION=sqlite DB_DATABASE=/data/database.sqlite SESSION_DRIVER=database \
     SESSION_SECURE_COOKIE=true CACHE_STORE=database LOG_CHANNEL=stderr MAIL_MAILER=array
 EXPOSE 8080

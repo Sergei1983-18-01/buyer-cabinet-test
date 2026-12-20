@@ -2,13 +2,34 @@
 set -eu
 cd /var/www/html
 : "${APP_KEY:?Set a persistent Laravel key}"
-: "${RAILWAY_PUBLIC_DOMAIN:?Generate a public domain on port 8080}"
-[ "${RAILWAY_VOLUME_MOUNT_PATH:-}" = /data ] && mountpoint -q /data || {
-    echo "A persistent volume mounted at /data is required" >&2
+: "${PORT:?Set the HTTP port}"
+if [ "${RENDER:-}" = true ]; then
+    domain=${RENDER_EXTERNAL_HOSTNAME:?Render public hostname is missing}
+    # Verify the live revision without publishing the private repository's commit ID.
+    if [ -n "${RENDER_GIT_COMMIT:-}" ]; then
+        printf '%s' "$RENDER_GIT_COMMIT" | sha256sum | cut -d' ' -f1 > public/build/release.sha256
+    fi
+    if ! mountpoint -q /data; then
+        echo "Render demo: SQLite and invoices are ephemeral. A fresh instance restores the fixtures." >&2
+    fi
+else
+    domain=${RAILWAY_PUBLIC_DOMAIN:?Generate a Railway public domain}
+    [ "${RAILWAY_VOLUME_MOUNT_PATH:-}" = /data ] && mountpoint -q /data || {
+        echo "A persistent volume mounted at /data is required on Railway" >&2
+        exit 1
+    }
+fi
+export APP_URL="https://$domain" FRONTEND_URL="https://$domain"
+export SANCTUM_STATEFUL_DOMAINS="$domain"
+
+[ "$DB_CONNECTION" = sqlite ] && [ "$DB_DATABASE" = /data/database.sqlite ] && [ -z "${DB_URL:-}" ] || {
+    echo "This demo requires the built-in SQLite settings. Remove DB_CONNECTION, DB_DATABASE and DB_URL overrides." >&2
     exit 1
 }
-export APP_URL="https://$RAILWAY_PUBLIC_DOMAIN" FRONTEND_URL="https://$RAILWAY_PUBLIC_DOMAIN"
-export SANCTUM_STATEFUL_DOMAINS="$RAILWAY_PUBLIC_DOMAIN"
+if [ ! -f /data/.initialized ]; then
+    : "${ADMIN_EMAIL:?Set a valid email for the first administrator}"
+    : "${ADMIN_PASSWORD:?Set a password of at least 16 characters}"
+fi
 
 mkdir -p /data/files/private/invoices /data/files/public
 ln -sfnT /data/files storage/app
