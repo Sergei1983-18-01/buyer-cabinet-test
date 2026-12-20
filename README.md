@@ -91,16 +91,27 @@ PHPUnit использует SQLite в памяти и тестовый диск
 
 ### Первое размещение
 
-1. Установите [Railway CLI](https://docs.railway.com/cli) и выполните `railway login`. Выберите рабочее пространство [Free](https://docs.railway.com/pricing/free-plan) без платного тарифа. Проверьте `railway whoami` и `railway list`. Если доступен только Hobby, не запускайте публикацию в расчёте на Free. Тариф действует на [рабочее пространство](https://docs.railway.com/projects/workspaces), а создание нового проекта не меняет тариф. Команды ниже выполняются в корне чистой копии репозитория. Не отправляйте локальный `.env`, БД или файлы пользователей.
-2. Создайте проект и один сервис без привязки к GitHub. В командах замените `WORKSPACE_ID` на идентификатор бесплатного пространства. Для существующего проекта используйте `railway link` и выберите его сервис вместо повторного создания.
+1. Установите [Railway CLI](https://docs.railway.com/cli) и выполните `railway login`. Если браузер не передаёт подтверждение в CLI, используйте `railway login --browserless`. Найдите идентификатор пространства в `railway whoami --json` и проверьте список проектов командой `railway list`. Тариф действует на [рабочее пространство](https://docs.railway.com/projects/workspaces). Проверка ниже запрашивает тариф через API, поскольку в списке пространств он может отсутствовать.
+2. Для отдельного демо нужно свободное место под один проект и один том. На [Free](https://docs.railway.com/pricing/free-plan) это весь лимит проектов и томов. Не меняйте тариф действующего проекта и не отсоединяйте его том. Выполните команды из чистой копии репозитория, заменив `WORKSPACE_ID`. Для проверки нужен PHP CLI. Если тариф отличается от `FREE` или запрос завершится ошибкой, блок остановится до создания ресурсов. В этом случае не выполняйте следующие шаги.
 
 ```sh
-railway init --name buyer-cabinet-test --workspace WORKSPACE_ID
-railway add --service buyer-cabinet
-railway service link buyer-cabinet
-railway volume add --mount-path /data
-railway domain --port 8080
-railway status
+(
+  set -eu
+  workspace='WORKSPACE_ID'
+  railway api 'query ($w: String!){workspace(workspaceId:$w){plan}}' \
+    --raw-var "w=$workspace" --compact | php -r '
+      $response = json_decode(stream_get_contents(STDIN), true);
+      $plan = $response["data"]["workspace"]["plan"] ?? "UNKNOWN";
+      echo "Railway plan = $plan\n";
+      exit($plan === "FREE" ? 0 : 1);
+    '
+  railway init --name buyer-cabinet-test --workspace "$workspace"
+  railway add --service buyer-cabinet
+  railway service link buyer-cabinet
+  railway volume add --mount-path /data
+  railway domain --port 8080
+  railway status
+)
 ```
 
 3. В настройках нового сервиса задайте Healthcheck Path `/up` и Healthcheck Timeout `120` секунд. Включите Serverless для сна при простое, если он не включён автоматически. Задайте переменные сервиса. Для нового проекта сгенерируйте уникальный `APP_KEY` и сохраните случайный пароль сотрудника длиной от 16 символов в менеджере паролей. В примере ниже переменная оболочки `ADMIN_PASSWORD` уже содержит этот пароль. Не добавляйте его в команды Git или файлы репозитория. На действующем сервисе сохраните прежний ключ.
