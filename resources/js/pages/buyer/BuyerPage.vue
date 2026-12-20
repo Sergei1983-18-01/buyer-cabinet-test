@@ -1,14 +1,32 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import OrderPositions from './components/OrderPositions.vue'
 import OrderProgress from './components/OrderProgress.vue'
 import '@fontsource-variable/manrope'
 import { getBuyerOrder } from '../../services/orderService'
-import { formatMoney, paymentLabels, stages, type Order } from './domain/order'
+import { formatMoney, paymentLabels, stages, type Order, type StageId } from './domain/order'
 
 const order = ref<Order>()
 const loading = ref(false)
 const stage = computed(() => stages.find(stage => stage.id === order.value?.stage))
+
+const stageTitle = (id: StageId) => stages.find(step => step.id === id)?.title
+const localTime = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'medium' })
+const copyResult = ref('')
+let clearCopyResult: ReturnType<typeof setTimeout>
+
+async function copyNumber(number: string) {
+  clearTimeout(clearCopyResult)
+  try {
+    await navigator.clipboard.writeText(number)
+    copyResult.value = 'Номер скопирован'
+  } catch {
+    copyResult.value = 'Выделите номер и скопируйте вручную'
+  }
+  clearCopyResult = setTimeout(() => { copyResult.value = '' }, 3500)
+}
+
+onUnmounted(() => clearTimeout(clearCopyResult))
 
 async function refresh() {
   loading.value = true
@@ -42,7 +60,17 @@ refresh()
   <main v-if="order && stage" class="page-width main" :aria-busy="loading">
     <div class="page-intro">
       <div class="intro-heading">
-        <h1>Заявка №{{ order.number }}</h1>
+        <div class="order-number">
+          <h1>Заявка №<span>{{ order.number }}</span></h1>
+          <button class="copy-number" type="button" aria-label="Скопировать номер заявки"
+            title="Скопировать номер заявки" @click="copyNumber(order.number)">
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="8" y="8" width="13" height="13" rx="3" />
+              <path d="M16 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2" />
+            </svg>
+          </button>
+          <span class="copy-result" role="status">{{ copyResult }}</span>
+        </div>
         <span class="pill pill-neutral">Учебная заявка</span>
       </div>
       <p>{{ order.payer.name }} <span class="separator" aria-hidden="true">·</span> <span>ИНН {{ order.payer.inn }}</span></p>
@@ -65,6 +93,16 @@ refresh()
               <p class="action-text">{{ stage.action }}</p>
             </div>
           </div>
+          <details class="stage-history">
+            <summary>История этапов <span>{{ order.stageHistory.length }}</span></summary>
+            <ol v-if="order.stageHistory.length">
+              <li v-for="(event, index) in order.stageHistory" :key="order.stageHistory.length - index">
+                <span>{{ stageTitle(event.from) }} → <strong>{{ stageTitle(event.to) }}</strong></span>
+                <time :datetime="event.changedAt">{{ localTime.format(new Date(event.changedAt)) }}</time>
+              </li>
+            </ol>
+            <p v-else>Этап ещё не менялся.</p>
+          </details>
         </div>
       </section>
 

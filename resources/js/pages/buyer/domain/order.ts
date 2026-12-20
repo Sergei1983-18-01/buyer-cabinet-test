@@ -17,6 +17,7 @@ export interface OrderItem {
 export interface Order {
   number: string
   stage: StageId
+  stageHistory: { from: StageId; to: StageId; changedAt: string }[]
   paymentStatus: PaymentStatus
   processedCount: number
   totalCount: number

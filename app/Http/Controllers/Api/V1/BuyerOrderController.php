@@ -18,7 +18,7 @@ class BuyerOrderController extends Controller
 
     public function show(): OrderResource
     {
-        return new OrderResource(DB::transaction(fn () => $this->demo()->load('items')));
+        return new OrderResource(DB::transaction(fn () => $this->demo()->load('items', 'stageChanges')));
     }
 
     public function invoice(): StreamedResponse

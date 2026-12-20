@@ -22,6 +22,11 @@ class Order extends Model
         return $this->hasMany(OrderItem::class)->orderBy('position');
     }
 
+    public function stageChanges(): HasMany
+    {
+        return $this->hasMany(OrderStageChange::class)->orderByDesc('id');
+    }
+
     public function invoiceAvailable(): bool
     {
         return $this->invoice_path && ! $this->invoice_needs_update

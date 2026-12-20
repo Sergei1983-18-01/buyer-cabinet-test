@@ -19,9 +19,10 @@ const visibleItems = computed(() => activeFilter.value === 'all'
 <template>
   <section id="positions" class="panel positions" aria-labelledby="positions-title">
     <div class="positions-header">
-      <div>
+      <div class="matching">
         <h2 id="positions-title">Товары в заявке</h2>
-        <p>Исходные позиции и предложение поставщика</p>
+        <p>Подобрано {{ matched }} из {{ items.length }} <strong>{{ items.length ? Math.round(matched / items.length * 100) : 0 }}%</strong></p>
+        <progress aria-label="Прогресс подбора" :value="matched" :max="items.length || 1"></progress>
       </div>
       <div class="filters" role="group" aria-label="Фильтр товарных позиций">
         <button
@@ -59,7 +60,7 @@ const visibleItems = computed(() => activeFilter.value === 'all'
         </thead>
         <tbody>
           <tr v-for="item in visibleItems" :key="item.id" :class="{ 'pending-row': item.status === 'pending' }">
-            <td class="row-number"><span class="mobile-only">Позиция </span>{{ item.id }}</td>
+            <td class="row-number"><span class="mobile-only">№</span>{{ item.id }}</td>
             <td class="row-product">
               <div class="product-title">{{ item.clientName }}</div>
               <div v-if="item.supplierName" class="supplier">

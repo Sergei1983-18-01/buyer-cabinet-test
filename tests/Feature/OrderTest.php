@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Database\Seeders\DemoOrderSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -66,6 +67,50 @@ class OrderTest extends TestCase
         $order->save();
         $this->getJson(self::BUYER)->assertNotFound();
         $this->getJson(self::BUYER.'/invoice')->assertNotFound();
+    }
+
+    public function test_stage_history_records_only_actual_transitions_in_reverse_order(): void
+    {
+        $this->staff();
+        $this->freezeSecond();
+        $data = $this->draft();
+        $this->assertSame([], $data['stageHistory']);
+        $data['stage'] = 'proposal';
+        $first = now()->toIso8601String();
+        $next = $this->putJson(self::ADMIN, $data)->assertOk()->json('data');
+        $this->assertDatabaseHas('order_stage_changes', [
+            'order_id' => Order::firstOrFail()->id, 'from_stage' => 'sourcing', 'to_stage' => 'proposal',
+            'changed_at' => now()->toDateTimeString(),
+        ]);
+        $data['stage'] = 'received';
+        $this->putJson(self::ADMIN, $data)->assertConflict();
+        $next['paymentStatus'] = 'paid';
+        $next = $this->putJson(self::ADMIN, $next)->assertOk()->json('data');
+        $next = $this->putJson(self::ADMIN, $next)->assertOk()->json('data');
+        $this->assertDatabaseCount('order_stage_changes', 1);
+
+        $this->travel(2)->minutes();
+        $next['stage'] = 'sourcing';
+        $this->putJson(self::ADMIN, $next)->assertOk();
+        $this->getJson(self::BUYER)->assertOk()
+            ->assertJsonPath('data.stage', 'sourcing')
+            ->assertJsonPath('data.paymentStatus', 'paid')
+            ->assertJsonPath('data.invoice.available', true)
+            ->assertJsonPath('data.stageHistory', [
+                ['from' => 'proposal', 'to' => 'sourcing', 'changedAt' => now()->toIso8601String()],
+                ['from' => 'sourcing', 'to' => 'proposal', 'changedAt' => $first],
+            ]);
+    }
+
+    public function test_stage_history_rolls_back_with_order_on_audit_failure(): void
+    {
+        $this->staff();
+        $data = $this->draft();
+        $data['stage'] = 'fulfillment';
+        $this->mock(AuditLogger::class)->shouldReceive('log')->once()->andThrow(new \RuntimeException('Audit unavailable'));
+        $this->putJson(self::ADMIN, $data)->assertServerError();
+        $this->assertDatabaseCount('order_stage_changes', 0);
+        $this->assertDatabaseHas('orders', ['number' => '853933', 'version' => $data['version'], 'stage' => 'sourcing']);
     }
 
     public function test_tenth_line_reprices_order_and_requires_new_pdf_for_current_version(): void

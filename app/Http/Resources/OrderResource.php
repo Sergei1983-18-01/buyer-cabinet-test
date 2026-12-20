@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderStageChange;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -32,6 +33,13 @@ class OrderResource extends JsonResource
             'isDemo' => $this->is_demo && $this->number === Order::DEMO_NUMBER,
             'payer' => Arr::only($this->payer, ['name', 'inn', 'kpp', 'address', 'email']),
             'stage' => $this->stage,
+            'stageHistory' => $this->whenLoaded('stageChanges', fn () => $this->stageChanges->map(
+                fn (OrderStageChange $change) => [
+                    'from' => $change->from_stage,
+                    'to' => $change->to_stage,
+                    'changedAt' => $change->changed_at->toIso8601String(),
+                ]
+            )),
             'paymentStatus' => $this->payment_status,
             'processedCount' => $items->where('status', 'matched')->count(),
             'totalCount' => $items->count(),

@@ -36,11 +36,19 @@ class OrderController extends Controller
 
         return DB::transaction(function () use ($number, $data) {
             $order = $this->forUpdate($number, $data['version']);
+            $previousStage = $order->stage;
             $order->replaceItems($data['items']);
             $order->stage = $data['stage'];
             $order->payment_status = $data['paymentStatus'];
             $order->version++;
             $order->save();
+            if ($previousStage !== $order->stage) {
+                $order->stageChanges()->create([
+                    'from_stage' => $previousStage,
+                    'to_stage' => $order->stage,
+                    'changed_at' => now(),
+                ]);
+            }
             $this->audit->log('order.updated', $order, ['version' => $order->version]);
 
             return new OrderResource($order->load('items'));

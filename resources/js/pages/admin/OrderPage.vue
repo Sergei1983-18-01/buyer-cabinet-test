@@ -17,6 +17,23 @@ const file = ref();
 const busy = ref(false);
 const error = ref('');
 const dirty = computed(() => order.value && JSON.stringify(order.value) !== snapshot.value);
+const savedOrder = computed(() => snapshot.value ? JSON.parse(snapshot.value) : null);
+const stageIndex = id => stages.findIndex(stage => stage.id === id);
+const stageWarnings = computed(() => {
+    const current = order.value;
+    const saved = savedOrder.value;
+    if (!saved || !current || stageIndex(current.stage) <= stageIndex(saved.stage)) return [];
+
+    const warnings = [];
+    const pending = current.items.filter(item => item.status === 'pending').length;
+    if (pending) warnings.push(`Ожидают подбора: ${pending} из ${current.items.length}.`);
+    if (!saved.invoice.available || current.paymentStatus === 'unbilled') {
+        warnings.push('Нет актуального PDF для покупателя.');
+    } else if (JSON.stringify(current.items) !== JSON.stringify(saved.items)) {
+        warnings.push('После сохранения изменений в позициях потребуется новый PDF.');
+    }
+    return warnings;
+});
 const editable = computed(() => auth.hasPermission('orders.update') && !busy.value);
 const canUpload = computed(() => !dirty.value && !busy.value && order.value.processedCount > 0
     && order.value.paymentStatus !== 'unbilled');
@@ -167,6 +184,9 @@ function save() {
                     </details>
                 </PageCard>
                 <div v-if="auth.hasPermission('orders.update')" class="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+                    <div v-if="stageWarnings.length" role="alert" class="w-full rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                        <strong>Проверьте перед сменой этапа.</strong> {{ stageWarnings.join(' ') }}
+                    </div>
                     <span v-if="dirty" class="mr-auto text-sm">Есть несохранённые изменения</span>
                     <el-button v-if="dirty" :disabled="busy" @click="order = JSON.parse(snapshot)">Отменить</el-button>
                     <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="busy">Сохранить заявку</el-button>
