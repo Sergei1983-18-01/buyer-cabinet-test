@@ -1,0 +1,17 @@
+.git/
+.env
+.env.*
+node_modules/
+vendor/
+public/build/
+public/storage
+public/hot
+storage/
+bootstrap/cache/
+database/*.sqlite*
+*.log
+*.zip
+*.sql
+*.key
+tests/
+.phpunit.result.cache
